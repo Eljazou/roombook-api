@@ -66,4 +66,11 @@ class ServiceReservationTest {
                 .extracting(Reservation::demandeur)
                 .containsExactly("Amine");
     }
+
+    @Test
+    void accepteUnCreneauQuiPrecedeUneReservation() {
+        service.reserver(salle12, "Amine", neufHeures.plusHours(2), neufHeures.plusHours(3), 30);
+        service.reserver(salle12, "Salma", neufHeures, neufHeures.plusHours(2), 10);
+        assertEquals(2, service.nombreDeReservations());
+    }
 }
