@@ -8,6 +8,8 @@ sur le même créneau, ni au-delà de sa capacité.
 
     mvn clean verify
 
+Sans Maven installé : `./mvnw clean verify` (`mvnw.cmd clean verify` sous Windows).
+
 ## Lancer
 
     java -jar target/roombook-api-1.0.0-SNAPSHOT.jar
