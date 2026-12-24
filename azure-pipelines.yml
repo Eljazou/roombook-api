@@ -4,14 +4,45 @@ trigger:
 pool:
   vmImage: ubuntu-latest
 
+variables:
+  MAVEN_CACHE_FOLDER: $(Pipeline.Workspace)/.m2/repository
+  MAVEN_OPTS: -Dmaven.repo.local=$(MAVEN_CACHE_FOLDER)
+
 steps:
+  - task: Cache@2
+    displayName: Cache du dépôt Maven
+    inputs:
+      key: 'maven | "$(Agent.OS)" | **/pom.xml'
+      restoreKeys: |
+        maven | "$(Agent.OS)"
+      path: $(MAVEN_CACHE_FOLDER)
+
   - task: Maven@4
     displayName: mvn clean verify
     inputs:
       mavenPomFile: pom.xml
       goals: clean verify
       options: -B -ntp
+      mavenOptions: $(MAVEN_OPTS)
       javaHomeOption: JDKVersion
       jdkVersionOption: '1.17'
       publishJUnitResults: true
       testResultsFiles: '**/surefire-reports/TEST-*.xml'
+
+  - task: PublishCodeCoverageResults@2
+    displayName: Couverture JaCoCo
+    inputs:
+      summaryFileLocation: target/site/jacoco/jacoco.xml
+
+  - task: CopyFiles@2
+    displayName: Copier le JAR
+    inputs:
+      SourceFolder: target
+      Contents: '*.jar'
+      TargetFolder: $(Build.ArtifactStagingDirectory)
+
+  - task: PublishPipelineArtifact@1
+    displayName: Publier le JAR
+    inputs:
+      targetPath: $(Build.ArtifactStagingDirectory)
+      artifact: app
