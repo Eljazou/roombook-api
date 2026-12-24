@@ -1,5 +1,6 @@
 package ma.insea.roombook;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,5 +53,17 @@ class ServiceReservationTest {
         Reservation r = service.reserver(salle12, "Amine", neufHeures, neufHeures.plusHours(1), 20);
         assertTrue(service.annuler(r));
         assertTrue(service.reservationsDe(salle12).isEmpty());
+    }
+
+    @Test
+    void listeLesReservationsDUneSalle() {
+        Salle amphi = new Salle("Amphi A", 200);
+        service.reserver(salle12, "Amine", neufHeures, neufHeures.plusHours(1), 10);
+        service.reserver(amphi, "Salma", neufHeures, neufHeures.plusHours(1), 150);
+
+        assertThat(service.reservationsDe(salle12))
+                .hasSize(1)
+                .extracting(Reservation::demandeur)
+                .containsExactly("Amine");
     }
 }
