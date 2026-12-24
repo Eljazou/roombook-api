@@ -3,6 +3,7 @@ name: CI RoomBook
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -12,6 +13,43 @@ permissions:
 
 jobs:
   build:
+    name: Build (${{ matrix.os }}, Java ${{ matrix.java }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        java: ["17", "21"]
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Installer le JDK ${{ matrix.java }}
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      - name: Build et tests
+        run: mvn -B -ntp clean verify
+
+      - name: Résumé des tests
+        if: always()
+        shell: bash
+        run: |
+          echo "## Résultats des tests" >> "$GITHUB_STEP_SUMMARY"
+          grep -h "Tests run" target/surefire-reports/*.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Conserver les rapports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapports-${{ matrix.os }}-java${{ matrix.java }}
+          path: target/surefire-reports/
+
+  package:
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - name: Récupérer le code
@@ -27,15 +65,77 @@ jobs:
       - name: Build et tests
         run: mvn -B -ntp clean verify
 
-      - name: Résumé des tests
-        if: always()
+      - name: Couverture dans le résumé
         run: |
-          echo "## Résultats des tests" >> "$GITHUB_STEP_SUMMARY"
-          grep -h "Tests run" target/surefire-reports/*.txt >> "$GITHUB_STEP_SUMMARY"
+          COUV=$(awk -F, 'NR>1 {m+=$8; c+=$9} END {printf "%.1f", 100*c/(m+c)}' target/site/jacoco/jacoco.csv)
+          echo "### Couverture des lignes : ${COUV} %" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Conserver les rapports
-        if: always()
+      - name: Publier le JAR
         uses: actions/upload-artifact@v7
         with:
-          name: rapports-tests
-          path: target/surefire-reports/
+          name: app
+          path: target/*.jar
+
+      - name: Publier le rapport de couverture
+        uses: actions/upload-artifact@v7
+        with:
+          name: couverture
+          path: target/site/jacoco/
+
+  deploy-recette:
+    needs: package
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: recette
+    steps:
+      - name: Récupérer le JAR
+        uses: actions/download-artifact@v8
+        with:
+          name: app
+
+      - name: Lancer l'application
+        run: java -jar roombook-api-1.0.0-SNAPSHOT.jar
+
+  docker:
+    needs: package
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Connexion à Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Préparer Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Construire et publier l'image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ vars.DOCKERHUB_USERNAME }}/roombook-api:${{ github.sha }}
+            ${{ vars.DOCKERHUB_USERNAME }}/roombook-api:latest
+
+  release:
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Récupérer le JAR
+        uses: actions/download-artifact@v8
+        with:
+          name: app
+
+      - name: Publier la release GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" *.jar --verify-tag --generate-notes
