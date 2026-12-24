@@ -80,3 +80,17 @@ jobs:
         with:
           name: couverture
           path: target/site/jacoco/
+
+  deploy-recette:
+    needs: package
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: recette
+    steps:
+      - name: Récupérer le JAR
+        uses: actions/download-artifact@v8
+        with:
+          name: app
+
+      - name: Lancer l'application
+        run: java -jar roombook-api-1.0.0-SNAPSHOT.jar
