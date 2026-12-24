@@ -1,0 +1,16 @@
+name: Bonjour
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  bonjour:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Bonjour ${{ github.actor }} !"
+      - run: echo "Commit ${{ github.sha }} sur la branche ${{ github.ref_name }}"
+      - name: Outils installés sur le runner
+        run: |
+          java -version
+          mvn -v
