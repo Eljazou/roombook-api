@@ -5,9 +5,13 @@ pool:
   vmImage: ubuntu-latest
 
 steps:
-  - script: echo "Bonjour depuis l'agent $(Agent.Name)"
-    displayName: Premier step
-  - script: |
-      java -version
-      mvn -v
-    displayName: Outils disponibles sur l'agent
+  - task: Maven@4
+    displayName: mvn clean verify
+    inputs:
+      mavenPomFile: pom.xml
+      goals: clean verify
+      options: -B -ntp
+      javaHomeOption: JDKVersion
+      jdkVersionOption: '1.17'
+      publishJUnitResults: true
+      testResultsFiles: '**/surefire-reports/TEST-*.xml'
